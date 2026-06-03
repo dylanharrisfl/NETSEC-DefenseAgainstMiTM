@@ -31,6 +31,83 @@ The lab lets me know that ARP Posining typically uses gratuitous replies, making
 
 <img width="1229" height="731" alt="image" src="https://github.com/user-attachments/assets/f9602e0a-cd1e-4f93-b352-307918c7a9b1" />
 
+We can also filter by only unsolicited ARP replies by filtering via arp.isgratuitous.
+
+<img width="1230" height="776" alt="image" src="https://github.com/user-attachments/assets/66c59b6e-483c-478b-8033-93ec142804ff" />
+
+In this case, since we know was thew gateway is, we can search for any ARP replies claiming to where the default router at 192.168.10.1 is with: arp.opcode ==2 && arp.src.proto_ipv4 == 192.168.10.1
+
+<img width="1220" height="581" alt="image" src="https://github.com/user-attachments/assets/43418764-ce4b-4051-8810-56c6b0518b89" />
+
+We can see here that there are two MACs claiming to be the default gateway, one at MAC ending in CC:00:01 and one at fe:55:55
+
+We can see with the filter "arp.duplicate-address-detected || arp.duplicate-address-frme" that these packets are detected as a duplicated address for 192.168.10.1
+
+<img width="1221" height="845" alt="image" src="https://github.com/user-attachments/assets/83bdb326-100f-4e17-baaa-4946d9f5fd9d" />
+
+
+There were then some lab questions to explore and answer:
+
+1. How many ARP packets from the gateway MAC Address were observed?
+
+I could easily answer this one with some filtering. 
+
+I just needed to specify:
+arp.opcode == 2 #This means show replies only
+arp.src.proto_ipv4 == 192.168.10.1 #This means only show packets with the source IPv4 IP address of 192.168.10.1
+eth.src == 02:aa:bb:cc:00:01 #This means only show packets with the source MAC address being the legitimate MAC address
+
+Once doing this, I could see my answer was 10
+
+<img width="1227" height="887" alt="image" src="https://github.com/user-attachments/assets/8a08c482-fabe-42d8-99cc-b954f6abe990" />
+
+2. How many ARP packets from the gateway MAC Address were observed?
+
+This was showing very clearly in the above filters, for example using "arp.duplicate-address-detected || arp.duplicate-address-frme"
+
+My answer was 02:fe:fe:fe:55🈺
+
+<img width="1140" height="405" alt="image" src="https://github.com/user-attachments/assets/2be20f0f-bfa6-40a0-a9cf-9bca83290168" />
+
+3. How many Gratuitous ARP replies were observed for 192.168.10.1?
+
+This question could be answered by filtering by:
+
+"arp.isgratuitous && arp.src.proto_ipv4 == 192.168.10.1"
+
+This shows my any gratuitous ARP replies that came from the source IPv4 address of 192.168.10.1.
+
+In this case, it was 2.
+
+<img width="1229" height="185" alt="image" src="https://github.com/user-attachments/assets/cb4422c9-64dc-4902-abf2-2dac5ea08a92" />
+
+4. How many unique MAC addresses claimed the same IP (192.168.10.1)?
+
+This next question could be shown by filtering by any packets where the ARP protocol's source IPv4 address was 192.168.10.1.
+
+In this case, it was the two MAC addresses of 02:fe:fe:fe:55:55 and 02:aa:bb:cc:00:01
+
+<img width="1223" height="610" alt="image" src="https://github.com/user-attachments/assets/f964d49e-ba8e-4e92-ba21-785ef201a682" />
+
+5. How many ARP spoofing packets were observed in total from the attacker?
+
+In this case I reused the "arp.duplicate-address-detected || arp.duplicate-address-frme" to show me the 14 duplicate address packets. I didn't want to just filter by ARP packets originating from the malicious MAC address, as that may get me an inaccurate answer for how many actually malicious packets there were.
+
+<img width="1226" height="884" alt="image" src="https://github.com/user-attachments/assets/6541966e-90eb-4304-b2ae-fd8a22210ac4" />
+
+
+
+DNS Spoofing
+
+DNS spoofing is a similar concept to ARP spoofing, where an attacker gives false information to a victim so they can intentionally and maliciously redirect where they send traffic to.
+
+For example, a victim sends a DNS query saying, where is test123.com?
+In reality, test123.com is at 2.2.2.2, but the attacker responds before the real DNS server saying "test123.com is at 5.5.5.5". 5.5.5.5 is the attackers MiTM machine, which will start receiving data meant for 2.2.2.2 from the victim.
+The attacker will then bridge the connect to the real 2.2.2.2 and start snooping on the communication.
+They can then steal credentials or any other sensitive data from this session.
+
+In my lab, I can filter the packet catpure in wireshark using dns.flags.response == 1 to see 
+
 
 
 
