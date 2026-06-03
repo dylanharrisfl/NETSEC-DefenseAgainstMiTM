@@ -106,9 +106,94 @@ In reality, test123.com is at 2.2.2.2, but the attacker responds before the real
 The attacker will then bridge the connect to the real 2.2.2.2 and start snooping on the communication.
 They can then steal credentials or any other sensitive data from this session.
 
-In my lab, I can filter the packet catpure in wireshark using dns.flags.response == 1 to see 
+In my lab, I can filter the packet catpure in wireshark using dns.flags.response == 1 to see all packets that were DNS query responses, as seen below:
+<img width="1170" height="541" alt="image" src="https://github.com/user-attachments/assets/2f7cf96c-edaa-4c11-a631-0a685268501b" />
+
+We can also search for queries/responses for specific domains. In this lab, I was using corp-login.acme-corp.local, so my filter would look like this:
+dns && dns.qry.name == "corp-login.acme-corp.local"
+
+<img width="1213" height="677" alt="image" src="https://github.com/user-attachments/assets/6d2c8b49-4c67-49d6-bcac-8f746fc17c6c" />
+
+It appears most devices are using 8.8.8.8 for name resolution. If we exclude all results containing it, we can see any packets as query responses not from 8.8.8.8 by filtering with:
+
+dns.flags.response == 1 && ip.src != 8.8.8.8 && dns.qry.name == "corp-login.acme-corp.local"
+
+I opened up one of these packets to actually see the query and answer provided by the malicious device at .55
+
+<img width="1232" height="723" alt="image" src="https://github.com/user-attachments/assets/a984d023-7d59-4572-8085-3db90d678b02" />
+
+This lab had a couple questions as well:
+
+1. How many DNS responses were observed for the domain corp-login.acme-corp.local?
+
+For this I could simply filter by only DNS responses and only hte corp-login.acme-corp.local to get my answer, which was 211.
+
+<img width="1229" height="815" alt="image" src="https://github.com/user-attachments/assets/8bd3d4b9-24b6-4ada-9c86-cb1e1a80320e" />
+
+2. How many DNS requests were observed from the IPs other than 8.8.8.8?
+
+This could be done with the same query I used above, resulting in the answer 2.
+
+dns.flags.response == 1 && ip.src != 8.8.8.8 && dns.qry.name == "corp-login.acme-corp.local"
+
+<img width="1232" height="723" alt="image" src="https://github.com/user-attachments/assets/a984d023-7d59-4572-8085-3db90d678b02" />
+
+3. What IP did the attackers forged DNS response return for the domain?
+
+I could see here in the malicious response packet, that the answer for the A record query to corp-log.acme-corp.local was the IP address 192.168.10.55.
+
+<img width="1219" height="545" alt="image" src="https://github.com/user-attachments/assets/a3715e8e-3ec4-487f-a6c5-d0fbf8ce0d43" />
+
+
+SSL Stripping
+
+SSL stripping is a MiTM technique used by attackers to step in the middle of an HTTPS connection with a web server. The attacker maintains the HTTPS connection with the web server over 443, but relays that stream back to the victim over HTTP/port 80 leaving data vulnerable in plaintext.
+
+I can filter for SSL and TLS data in wireshark using the OR logical operator with the respective protocols:
+
+tls || ssl
+
+<img width="1207" height="710" alt="image" src="https://github.com/user-attachments/assets/e8f0227f-8249-4bad-832f-e0f274da8e36" />
+
+To confirm the server is using TLS for communication, I can utilize this filter:
+
+tls.handshake.type == 1 && tls.handshake.extensions_server_name == "corp-login.acme-corp.local"
+
+This is specifying the first packet in the handshake, as well as the server name involved, being corp-login.acme-corp.local
+
+<img width="1227" height="697" alt="image" src="https://github.com/user-attachments/assets/c067d1aa-eca1-4da8-a0c3-d129f8832c25" />
+
+In SSL stripping, an attacker already needs to establish a MiTM connection through something like DNS spoofing first, and configure their redirection technique. Once they've done so, we can see in these packet captures that the source IP of the victim is communicating HTTP traffic to the attacker.
+
+<img width="1225" height="568" alt="image" src="https://github.com/user-attachments/assets/48f6d84a-96a0-4064-a7e9-506d7b807a7f" />
+
+In this case, I see two packets, one of them being a POST request from the victim IP to the attacker IP. When opening up the packet data, I can see the plaintext login credentials the victim was trying to send to the server to login with.
+Now, the attacker can harvest these credentials and utilize them to login themselves as this user.
+
+This lab had a few questions to answer:
+
+1. How many POST requests were observed for our domain corp-login.acme-corp.local?
+
+I'm not sure how to filter specifically for POST requests only, so I had to do some research.
+
+A quick Google search gave me my answer, which allowed me to filter effectively: http.request.method == "POST"
+
+Running this against my packet capture showed that there was only 1.
+
+<img width="1237" height="380" alt="image" src="https://github.com/user-attachments/assets/28f47d70-21df-4f75-90b0-2d84cfc31cb2" />
+
+2. What's the password of the victim found in the plantext after successful ssl stripping attack?
+
+The password was seen above when I looked into this POST requests HTTP data. The password was Secret123!
+
+<img width="1225" height="568" alt="image" src="https://github.com/user-attachments/assets/48f6d84a-96a0-4064-a7e9-506d7b807a7f" />
 
 
 
 
+Wrap-Up
 
+Reviewing and hunting packet capture logs containing packets for these 3 specific attacks was a lot of fun. I learned a lot of filters for Wireshark that allowed me to become more familiar with the application and the relevant protocols here. I learned more about ARP, HTTP/HTTPS, and DNS as a whole. 
+Thought it was not a part of this lab, a lot of these labs lead my mind to wander into how I could utilize these filters to create custom SIEM rules that can catch things like duplicate ARP addresses, or DNS spoofing.
+
+Lab was from [TryHackMe](https://tryhackme.com/), and was called Man-in-the-Middle-Detection
